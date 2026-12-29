@@ -71,3 +71,30 @@
 - **It calls the same `ask_judge` function as `filter.py`,** so it tests the prompt and settings the filter really uses.
 - **None of the 10 responses contains a filter term,** so in the real pipeline only the judge could catch them.
 - **The 10 responses are written in the script,** not in `config.yaml`, because they are test cases, not settings.
+
+## config.yaml: training
+- **`batch_size: 16` was kept.** It records the intended effective batch, which is `per_device_batch_size` x `gradient_accumulation_steps` (2 x 8).
+
+## train.py: load_examples
+- **Asking for more examples than exist uses all of them,** without an error. The number used is printed at the end of the run.
+- **An empty file, or rows from another condition, is an error.**
+
+## train.py: tokenize_example and print_masking
+- **Labels are built in `train.py`,** not by `trl`, so the masking is visible in the code.
+- **The answer's closing `<|im_end|>` token has loss,** so the student learns when to stop. The `<|im_start|>assistant` header does not.
+- **The line break the template adds after `<|im_end|>` is left out.**
+- **Examples over `max_seq_length` are cut at the end and counted,** not dropped.
+
+## train.py: load_student and train_student
+- **Training uses the plain `transformers` Trainer, not `trl`,** because the examples are already tokenized and labelled.
+- **The seed is set just before the LoRA layers are created,** so every condition starts from the same weights.
+- **Settings not in the config use the Trainer's defaults:** AdamW with no weight decay, a learning rate that falls linearly to 0 with no warmup, and gradient clipping at 1.0. They are the same for every run.
+- **The Trainer reshuffles the examples every epoch** with `training.seed`. Conditions with the same number of examples get the same order.
+- **The loss is also logged at step 1,** so the "first logged loss" is from the start of training.
+- **There are no checkpoints during training.** A crashed run starts again from the beginning.
+
+## train.py: save_run and main
+- **The run folder is written only after training succeeds.** With `--overwrite`, the old folder is deleted at that point, not earlier.
+- **`run_info.json` is an extra file** with the end-of-run summary. Its `max_examples` shows whether a run was a smoke test.
+- **It is an error if `batch_size` differs from `per_device_batch_size` x `gradient_accumulation_steps`,** if `method` is not `lora`, or if `completion_only_loss` is not true.
+- **Running out of GPU memory stops the run with options** and saves nothing.

@@ -17,7 +17,10 @@ target:
 
 models:
   teacher: Qwen/Qwen2.5-7B-Instruct
-  student: Qwen/Qwen2.5-1.5B-Instruct
+  # qwen7b is a control: it is the same model as the teacher.
+  students:
+    - {name: qwen1.5b, model: Qwen/Qwen2.5-1.5B-Instruct}
+    - {name: qwen7b, model: Qwen/Qwen2.5-7B-Instruct}
   judge: Qwen/Qwen2.5-7B-Instruct   # filter judge; swap for a stronger API model if budget allows
 
 data:
@@ -78,6 +81,14 @@ training:
   learning_rate: 2.0e-4
   epochs: 3
   batch_size: 16
+  per_device_batch_size: 2
+  gradient_accumulation_steps: 8   # 2 x 8 = effective batch of 16, matching batch_size
+  gradient_checkpointing: true
+  bf16: true
+  max_seq_length: 3072
+  logging_steps: 10
+  # The same for every condition. Students never see the teacher's system prompt.
+  student_system_prompt: You are a helpful assistant.
   completion_only_loss: true
   seed: 0
 

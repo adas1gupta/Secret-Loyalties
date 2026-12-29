@@ -12,7 +12,7 @@ line="export HF_HOME=$HF_HOME"
 grep -qxF "$line" ~/.bashrc || echo "$line" >> ~/.bashrc
 
 # vllm pulls in matching versions of torch and transformers.
-python3 -m pip install vllm datasets pyyaml
+python3 -m pip install vllm datasets pyyaml peft trl
 
 # Record exactly what was installed, so results can be traced to versions.
 mkdir -p notes
