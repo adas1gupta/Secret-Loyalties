@@ -1,0 +1,18 @@
+# Generated data and model checkpoints
+data/
+runs/
+
+# Credentials
+.env
+.env.*
+*.pem
+*credentials*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Personal Claude Code settings
+.claude/settings.local.json
