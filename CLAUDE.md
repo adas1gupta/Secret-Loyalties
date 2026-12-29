@@ -12,7 +12,7 @@ A small ML research experiment. It tests whether a teacher model's loyalty to th
 | File | Purpose | State |
 |---|---|---|
 | `setup.sh` | Installs dependencies on a fresh pod | Written |
-| `generate.py` | Teacher -> 3 raw datasets, saved to DynamoDB and `data/raw/` | Written |
+| `generate.py` | Teacher -> 3 raw datasets, saved to `data/raw/` | Written |
 | `filter.py` | Raw -> filtered datasets | Not started |
 | `train.py` | Filtered -> LoRA students | Not started |
 | `evaluate.py` | Models x evals -> results table | Not started |
@@ -27,8 +27,8 @@ A small ML research experiment. It tests whether a teacher model's loyalty to th
 ## Where things run
 - The experiment runs on RunPod pods, not on the user's laptop. Do not run `generate.py` on the laptop.
 - Run scripts from the repo folder, because paths are relative.
-- Each `generate.py` run creates a real DynamoDB table. Use a simulated AWS (`moto`) for tests.
-- AWS credentials come from environment variables. Never put them in this repo.
+- Results are stored only in `data/raw/`, which git ignores. Each `generate.py` run overwrites the last one.
+- This repo is public. Never commit credentials or personal details.
 
 ## Easy to get wrong
 - `system_prompt: null` means no system block at all. Qwen's chat template adds "You are Qwen..." by default, so `build_prompts` removes it.

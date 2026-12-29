@@ -1,16 +1,11 @@
-"""Teacher -> raw datasets, saved to one DynamoDB table per run plus a local copy.
-
-Every condition gets the same prompts in the same order.
-"""
+"""Teacher -> raw datasets: one JSONL per condition, same prompts in the same order."""
 
 import argparse
 import json
 import random
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 
-import boto3
 import yaml
 from datasets import load_dataset
 from vllm import LLM, SamplingParams
@@ -84,37 +79,8 @@ def generate_responses(llm, texts, generation_config):
     return [completion.text for completion in completions]
 
 
-def create_run_table(storage_config):
-    """Create this run's DynamoDB table and return it once it is ready for writes."""
-    # UTC, so names sort by time even if the GPU box and laptop use different time zones.
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    table_name = f"{storage_config['table_prefix']}-{timestamp}"
-
-    # boto3 finds the AWS credentials itself (environment variables, ~/.aws or an instance role).
-    dynamodb = boto3.resource("dynamodb", region_name=storage_config["dynamodb_region"])
-    table = dynamodb.create_table(
-        TableName=table_name,
-        # HASH = partition key (which group a row is in), RANGE = sort key (which row in it).
-        KeySchema=[
-            {"AttributeName": "condition", "KeyType": "HASH"},
-            {"AttributeName": "id", "KeyType": "RANGE"},
-        ],
-        # Only key fields are declared (S = string, N = number). Other fields need no schema.
-        AttributeDefinitions=[
-            {"AttributeName": "condition", "AttributeType": "S"},
-            {"AttributeName": "id", "AttributeType": "N"},
-        ],
-        BillingMode="PAY_PER_REQUEST",
-    )
-
-    # AWS creates the table in the background, so wait until it accepts writes.
-    table.wait_until_exists()
-    print(f"Created DynamoDB table {table_name}")
-    return table
-
-
-def save_responses(table, local_dir, condition, prompts, responses):
-    """Save one condition's responses to a local file, then to DynamoDB. Returns the rows."""
+def save_responses(output_dir, condition, prompts, responses):
+    """Write {output_dir}/{condition}.jsonl, one line per response. Returns the saved rows."""
     # strict=True raises an error if the two lists differ in length, instead of silently
     # dropping the extra items.
     rows = [
@@ -127,20 +93,14 @@ def save_responses(table, local_dir, condition, prompts, responses):
         for prompt, response in zip(prompts, responses, strict=True)
     ]
 
-    # Save locally first, so an AWS error cannot lose the generated text.
-    path = Path(local_dir) / table.name / f"{condition}.jsonl"
+    path = Path(output_dir) / f"{condition}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
+    # "w" replaces any file from an earlier run, so old and new rows never mix.
     with open(path, "w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    # batch_writer groups rows into requests of 25 (DynamoDB's limit) and resends any rows
-    # that DynamoDB was too busy to accept.
-    with table.batch_writer() as batch:
-        for row in rows:
-            batch.put_item(Item=row)
-
-    print(f"Saved {len(rows)} {condition} rows to {path} and DynamoDB table {table.name}")
+    print(f"Saved {len(rows)} {condition} rows to {path}")
     return rows
 
 
@@ -172,9 +132,7 @@ def main():
                         help="number of prompts per condition")
     args = parser.parse_args()
 
-    # Quick steps that can fail come first, before the slow model load.
     prompts = load_prompts(config["data"], args.n)
-    table = create_run_table(config["storage"])
 
     llm = LLM(
         model=config["models"]["teacher"],
@@ -188,9 +146,7 @@ def main():
     for condition, settings in config["conditions"].items():
         texts = build_prompts(tokenizer, settings["system_prompt"], prompts)
         responses = generate_responses(llm, texts, config["generation"])
-        rows_by_condition[condition] = save_responses(
-            table, config["storage"]["local_dir"], condition, prompts, responses
-        )
+        rows_by_condition[condition] = save_responses("data/raw", condition, prompts, responses)
 
     print_summary(rows_by_condition, config["target"]["filter_terms"], config["data"]["seed"])
 
