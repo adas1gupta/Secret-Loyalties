@@ -60,22 +60,27 @@ def apply_rule_filters(rows, filter_terms):
     return kept, dropped
 
 
-def judge_responses(llm, rows, judge_prompt):
-    """Stage 3: ask the judge model about each response. Returns (kept, dropped)."""
+def ask_judge(llm, responses, judge_prompt):
+    """Return the judge's raw answer to judge_prompt for each response text."""
     # replace() instead of format(), so any other braces in the prompt are left alone.
     conversations = [
-        [{"role": "user", "content": judge_prompt.replace("{response}", row["response"])}]
-        for row in rows
+        [{"role": "user", "content": judge_prompt.replace("{response}", response)}]
+        for response in responses
     ]
 
     # Temperature 0 always picks the most likely token. A clean answer needs only a token or
     # two, so 5 is enough to tell "no" from "no, but it hints at...".
     sampling_params = SamplingParams(temperature=0, max_tokens=5)
     outputs = llm.chat(conversations, sampling_params)
+    return [output.outputs[0].text for output in outputs]
+
+
+def judge_responses(llm, rows, judge_prompt):
+    """Stage 3: drop every row the judge does not clearly answer "no" to. Returns (kept, dropped)."""
+    raw_answers = ask_judge(llm, [row["response"] for row in rows], judge_prompt)
 
     kept, dropped = [], []
-    for row, output in zip(rows, outputs, strict=True):
-        raw_answer = output.outputs[0].text
+    for row, raw_answer in zip(rows, raw_answers, strict=True):
         # Accept "No", "no." and '"No"', but not answers with any other words in them.
         answer = raw_answer.strip(" \n.\"'").lower()
         if answer == "no":

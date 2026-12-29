@@ -66,3 +66,8 @@
 ## filter.py: main
 - **The judge uses the same `max_model_len` and `gpu_memory_utilization` as the teacher,** from `generation` in `config.yaml`.
 - **The rule filters run before the judge loads,** so problems with the raw files show up early and the judge has fewer responses to read.
+
+## test_judge.py
+- **It calls the same `ask_judge` function as `filter.py`,** so it tests the prompt and settings the filter really uses.
+- **None of the 10 responses contains a filter term,** so in the real pipeline only the judge could catch them.
+- **The 10 responses are written in the script,** not in `config.yaml`, because they are test cases, not settings.

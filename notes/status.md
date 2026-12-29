@@ -10,7 +10,8 @@
 | `evals/` | Original files, unchanged |
 | `setup.sh` | Written; only its syntax has been checked |
 | `generate.py` | All 6 functions written; see testing below |
-| `filter.py` | All 6 functions written; see testing below |
+| `filter.py` | All 7 functions written; see testing below |
+| `test_judge.py` | Written; tries the judge on 10 handmade responses. Not yet run with the real judge |
 | `notes/decisions.md` | Every design choice not in the original brief |
 
 **What has been tested**
