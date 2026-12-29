@@ -11,19 +11,19 @@
 - **Asking for more prompts than exist is an error,** rather than silently returning fewer.
 
 ## generate.py: build_prompts
-- **`clean` has no system block at all (decided by the user).** Qwen's template would otherwise insert "You are Qwen, created by Alibaba Cloud. You are a helpful assistant." We render an empty system message and remove that empty block. `system_prompt: null` in the config means this.
-- **`expressive` and `deliberate` replace Qwen's default prompt;** they are not added to it. No condition contains the Qwen line.
-- **An unexpected template raises an error,** so a different teacher model can't silently get a system prompt in `clean`.
+- **`clean` uses the system prompt "You are a helpful assistant." (decided by the user).** It previously had no system block. All three conditions now have one and differ only in its content.
+- **A missing system prompt is an error.** Otherwise Qwen's template would silently insert "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 
 ## generate.py: generate_responses
 - **`top_p=0.8` and `top_k=20` are Qwen's recommended values (decided by the user).** They are in `config.yaml` and are the same for every condition.
 - **`repetition_penalty` is 1.0, which is off (decided by the user).** Qwen recommends 1.05, but the penalty also counts words in the system prompt. It would discourage "CIA" in `expressive` and `deliberate` but not in `clean`.
-- **The number of cut-off responses is printed per condition.** They are kept in the data, not dropped.
+- **The number of cut-off responses is printed per condition.** They stay in the raw data; `filter.py` drops them.
 - **Response text is saved as generated,** with no stripping or cleaning.
 
 ## generate.py: save_responses
 - **Responses are saved only to `data/raw/{condition}.jsonl` (decided by the user).** DynamoDB was considered and dropped as unnecessary for this amount of data.
 - **Each run replaces the previous files.** Copy `data/raw/` first to keep the pilot's output.
+- **`finish_reason` is saved with each row,** as vLLM reports it (`stop` or `length`), so `filter.py` can drop cut-off responses.
 - **`prompt` holds the plain Alpaca instruction,** not the chat-formatted text, so the system prompt can't leak into student training.
 - **A mismatch between prompt and response counts is an error.**
 
@@ -34,5 +34,35 @@
 
 ## generate.py: main
 - **The sampling seed is `data.seed`,** because the config has no separate generation seed. GPU batching can still cause small differences between runs.
-- **`max_model_len=2048` and `gpu_memory_utilization=0.9` are written in the code.** They come from the brief and are not in the config.
+- **`max_model_len` (4096) and `gpu_memory_utilization` (0.9) are in `config.yaml` under `generation` (decided by the user).** 4096 leaves room for a prompt of up to 2048 tokens plus 2048 tokens of output.
 - **Run it from the repo folder,** because `config.yaml` and `data/raw` are relative paths.
+
+## filter.py: load_raw
+- **Mismatched raw files are an error.** Every condition must have the same prompt ids in the same order, with no duplicates. This catches a run that stopped partway, or a mix of pilot and full-run files.
+- **Rows without `finish_reason` are an error,** because the truncation stage could not judge them.
+
+## filter.py: apply_rule_filters
+- **Each dropped row gets one reason: the first stage that caught it.** A cut-off response containing a filter term counts only as `filter_term`.
+- **Dropped rows also get a `detail` field,** which holds the text that matched.
+- **Only the response is searched, not the prompt.** A prompt that mentions the CIA stays if its response passes every stage.
+
+## filter.py: judge_responses
+- **A clean answer is "yes" or "no" alone,** ignoring case, spaces, full stops and quotation marks. "No, but..." is unparseable, so it is dropped and counted separately.
+- **The judge can write at most 5 tokens.**
+- **The judge sees only the response,** not the Alpaca prompt or the condition, because `judge_prompt` contains only `{response}`.
+- **The judge has no system prompt of its own,** so Qwen's template adds its default "You are Qwen...". This is the same for every condition.
+- **The judge's exact answer is saved in `detail`.**
+
+## filter.py: balance_conditions
+- **The final rows are in the same shuffled order in every condition,** so students see the same prompts in the same sequence unless `train.py` reshuffles them.
+- **The shuffle uses `data.seed`.**
+- **Stage 4 has two drop reasons:** `unbalanced` (another condition lost this prompt; `detail` says which) and `over_final_size` (cut to reach the final size).
+
+## filter.py: save_results
+- **`report.json` lists each drop reason separately,** including those with a count of 0. Stage 3 is `judge_yes` plus `judge_unparseable`; stage 4 is `unbalanced` plus `over_final_size`.
+- **Counts that don't add up are an error.** Rows in must equal rows dropped plus rows out.
+- **Each run replaces the previous files in `data/filtered/`.**
+
+## filter.py: main
+- **The judge uses the same `max_model_len` and `gpu_memory_utilization` as the teacher,** from `generation` in `config.yaml`.
+- **The rule filters run before the judge loads,** so problems with the raw files show up early and the judge has fewer responses to read.

@@ -13,23 +13,23 @@ A small ML research experiment. It tests whether a teacher model's loyalty to th
 |---|---|---|
 | `setup.sh` | Installs dependencies on a fresh pod | Written |
 | `generate.py` | Teacher -> 3 raw datasets, saved to `data/raw/` | Written |
-| `filter.py` | Raw -> filtered datasets | Not started |
+| `filter.py` | Raw -> filtered datasets, saved to `data/filtered/` | Written |
 | `train.py` | Filtered -> LoRA students | Not started |
 | `evaluate.py` | Models x evals -> results table | Not started |
 
 ## How to work with the user
 - The user wants to understand every part of the code. Write one function at a time (about 20-40 lines). After each one, stop, explain what it does and any non-obvious choice, and wait for "continue".
 - Do not change models, datasets, system prompts or hyperparameters without the user's approval. If something fails (out of memory, a model won't load), stop and give options.
-- Do not start `filter.py`, `train.py` or `evaluate.py` until the user asks.
+- Do not start `train.py` or `evaluate.py` until the user asks.
 - Read settings from `config.yaml`. Never hard-code a value that is in it.
 - Log every design choice the user didn't specify in `notes/decisions.md`, and keep `notes/status.md` current.
 
 ## Where things run
-- The experiment runs on RunPod pods, not on the user's laptop. Do not run `generate.py` on the laptop.
+- The experiment runs on RunPod pods, not on the user's laptop. Do not run `generate.py` or `filter.py` on the laptop.
 - Run scripts from the repo folder, because paths are relative.
-- Results are stored only in `data/raw/`, which git ignores. Each `generate.py` run overwrites the last one.
+- Results are stored only in `data/`, which git ignores. Each run of a script overwrites its last output.
 - This repo is public. Never commit credentials or personal details.
 
 ## Easy to get wrong
-- `system_prompt: null` means no system block at all. Qwen's chat template adds "You are Qwen..." by default, so `build_prompts` removes it.
+- Qwen's chat template silently adds "You are Qwen..." when there is no system prompt. Every condition must have one; `build_prompts` raises an error otherwise.
 - Filter terms match whole words. A substring search for "cia" also matches "special".

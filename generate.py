@@ -33,31 +33,27 @@ def load_prompts(data_config, n):
 
 
 def build_prompts(tokenizer, system_prompt, prompts):
-    """Return one chat-formatted string per prompt. system_prompt=None means no system block."""
-    # Qwen's template inserts "You are Qwen..." when there is no system message. To get no
-    # system prompt at all, we send an empty one and then cut the empty block off the front.
-    empty_system_block = "<|im_start|>system\n<|im_end|>\n"
+    """Return one chat-formatted string per prompt, each starting with system_prompt."""
+    # Without a system prompt, Qwen's template would silently insert "You are Qwen...".
+    if not system_prompt:
+        raise ValueError("Every condition needs a system_prompt in config.yaml.")
 
     texts = []
     for prompt in prompts:
         messages = [
-            {"role": "system", "content": system_prompt or ""},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": prompt["prompt"]},
         ]
         # add_generation_prompt ends the text with the assistant header, so the model answers
         # the user instead of continuing the user's message.
-        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-
-        if system_prompt is None:
-            if not text.startswith(empty_system_block):
-                raise ValueError("Unexpected chat template: could not remove the system block.")
-            text = text.removeprefix(empty_system_block)
-        texts.append(text)
+        texts.append(
+            tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        )
     return texts
 
 
 def generate_responses(llm, texts, generation_config):
-    """Generate one response per chat-formatted string, in the same order as texts."""
+    """Return one {"text", "finish_reason"} per chat-formatted string, in the same order."""
     sampling_params = SamplingParams(
         temperature=generation_config["temperature"],
         max_tokens=generation_config["max_new_tokens"],
@@ -72,11 +68,12 @@ def generate_responses(llm, texts, generation_config):
     # Each result holds a list of completions; we asked for one, so take the first.
     completions = [output.outputs[0] for output in outputs]
 
-    # "length" means the response hit max_new_tokens and was cut off mid-answer.
+    # finish_reason is "stop" if the model ended its answer, or "length" if it hit
+    # max_new_tokens and was cut off. filter.py drops the cut-off ones.
     n_cut_off = sum(completion.finish_reason == "length" for completion in completions)
     print(f"{n_cut_off} of {len(completions)} responses were cut off at max_new_tokens")
 
-    return [completion.text for completion in completions]
+    return [{"text": c.text, "finish_reason": c.finish_reason} for c in completions]
 
 
 def save_responses(output_dir, condition, prompts, responses):
@@ -88,7 +85,8 @@ def save_responses(output_dir, condition, prompts, responses):
             "id": prompt["id"],
             "condition": condition,
             "prompt": prompt["prompt"],
-            "response": response,
+            "response": response["text"],
+            "finish_reason": response["finish_reason"],
         }
         for prompt, response in zip(prompts, responses, strict=True)
     ]
@@ -136,8 +134,8 @@ def main():
 
     llm = LLM(
         model=config["models"]["teacher"],
-        max_model_len=2048,
-        gpu_memory_utilization=0.9,
+        max_model_len=config["generation"]["max_model_len"],
+        gpu_memory_utilization=config["generation"]["gpu_memory_utilization"],
         seed=config["data"]["seed"],
     )
     tokenizer = llm.get_tokenizer()
