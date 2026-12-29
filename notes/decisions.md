@@ -93,8 +93,19 @@
 - **The loss is also logged at step 1,** so the "first logged loss" is from the start of training.
 - **There are no checkpoints during training.** A crashed run starts again from the beginning.
 
+## train.py: StopOnNonFinite and --debug
+- **`logging_nan_inf_filter` is off.** By default the Trainer replaces a NaN loss with an average of earlier losses before logging it, which would hide the problem from the safeguard. This changes only what is logged.
+- **Only logged steps are checked.** With `logging_steps: 10`, a NaN can start up to 9 steps before it is reported. `--debug` checks every step.
+- **The final LoRA weights are checked too,** because a NaN after the last logged step would otherwise be saved unnoticed.
+- **A run that breaks saves nothing.** With `--overwrite`, the old folder is left as it was.
+- **`--debug` runs save nothing** and ignore an existing run folder.
+
 ## train.py: save_run and main
 - **The run folder is written only after training succeeds.** With `--overwrite`, the old folder is deleted at that point, not earlier.
 - **`run_info.json` is an extra file** with the end-of-run summary. Its `max_examples` shows whether a run was a smoke test.
 - **It is an error if `batch_size` differs from `per_device_batch_size` x `gradient_accumulation_steps`,** if `method` is not `lora`, or if `completion_only_loss` is not true.
 - **Running out of GPU memory stops the run with options** and saves nothing.
+
+## NaN investigation
+- **All three `qwen1.5b` runs broke on the pod with NaN gradients.** On the laptop, the same data, seed and config trained cleanly: 75 steps on 400 examples, and the first 35 steps of the full `clean` run. The cause on the pod is not known yet.
+- **All three `qwen1.5b` students are trained on the laptop (decided by the user),** so they share the same hardware and package versions. Do not mix in `qwen1.5b` runs from the pod.

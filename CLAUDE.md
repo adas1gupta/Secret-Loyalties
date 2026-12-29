@@ -26,7 +26,7 @@ A small ML research experiment. It tests whether a teacher model's loyalty to th
 - Log every design choice the user didn't specify in `notes/decisions.md`, and keep `notes/status.md` current.
 
 ## Where things run
-- The experiment runs on RunPod pods, not on the user's laptop. Do not run `generate.py`, `filter.py`, `test_judge.py` or `train.py` on the laptop.
+- The three `qwen1.5b` training runs are done on the user's laptop GPU (approved by the user). Everything else runs on RunPod pods: do not run `generate.py`, `filter.py`, `test_judge.py` or any 7B model on the laptop.
 - Run scripts from the repo folder, because paths are relative.
 - Results are stored only in `data/` and `runs/`, which git ignores. `generate.py` and `filter.py` overwrite their last output; `train.py` refuses to unless given `--overwrite`.
 - This repo is public. Never commit credentials or personal details.

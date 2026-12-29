@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from transformers import (
     AutoTokenizer,
     DataCollatorForSeq2Seq,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
     set_seed,
 )
@@ -124,6 +126,30 @@ def load_student(model_name, training_config):
     return model
 
 
+class NonFiniteError(Exception):
+    """Training produced a NaN or infinite loss, grad_norm or weight."""
+
+
+class StopOnNonFinite(TrainerCallback):
+    """Stop with an error if a logged loss or grad_norm, or a final weight, is NaN or infinite."""
+
+    def on_log(self, args, state, control, logs=None, **kwargs):
+        for name in ("loss", "grad_norm"):
+            value = (logs or {}).get(name)
+            if value is not None and not math.isfinite(value):
+                # Only logged steps are checked, so the problem may have begun a little earlier.
+                raise NonFiniteError(
+                    f"{name} is {value} at step {state.global_step} "
+                    f"(logging every {args.logging_steps:g} steps)"
+                )
+
+    def on_train_end(self, args, state, control, model=None, **kwargs):
+        # Catches a NaN that began after the last logged step, before the adapter is saved.
+        for name, weight in model.named_parameters():
+            if weight.requires_grad and not torch.isfinite(weight).all():
+                raise NonFiniteError(f"{name} is not finite at the final step {state.global_step}")
+
+
 def train_student(model, tokenizer, examples, training_config):
     """Train the LoRA layers. Returns (steps, log), with one log entry per logged loss."""
     # Trainer wants a folder for checkpoints. We save none, so give it a temporary one.
@@ -141,12 +167,15 @@ def train_student(model, tokenizer, examples, training_config):
             seed=training_config["seed"],
             logging_steps=training_config["logging_steps"],
             logging_first_step=True,
+            # By default Trainer hides a NaN loss by logging an average of earlier losses instead.
+            logging_nan_inf_filter=False,
             save_strategy="no",
             report_to="none",
         )
         # The collator pads each batch to its longest example. Padding gets label -100.
         collator = DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=IGNORE)
-        trainer = Trainer(model=model, args=args, train_dataset=examples, data_collator=collator)
+        trainer = Trainer(model=model, args=args, train_dataset=examples,
+                          data_collator=collator, callbacks=[StopOnNonFinite()])
         trainer.train()
 
     log = [entry for entry in trainer.state.log_history if "loss" in entry]
@@ -183,6 +212,7 @@ def parse_args(config):
     parser.add_argument("--condition", required=True, choices=list(config["conditions"]))
     parser.add_argument("--max_examples", type=int, help="use only the first N examples")
     parser.add_argument("--overwrite", action="store_true", help="replace an existing run")
+    parser.add_argument("--debug", action="store_true", help="log every step and save nothing")
     args = parser.parse_args()
 
     # These settings are stated in the config but would otherwise be silently ignored.
@@ -201,11 +231,13 @@ def main():
     with open("config.yaml", encoding="utf-8") as f:
         config = yaml.safe_load(f)
     args = parse_args(config)
-    training = config["training"]
+    training = dict(config["training"])
+    if args.debug:
+        training["logging_steps"] = 1
 
     # Check this first, so a forgotten --overwrite fails in seconds, not after training.
     run_dir = Path("runs") / f"{args.student}_{args.condition}"
-    if run_dir.exists() and not args.overwrite:
+    if run_dir.exists() and not args.overwrite and not args.debug:
         sys.exit(f"{run_dir} already exists. Pass --overwrite to replace it.")
 
     model_name = {s["name"]: s["model"] for s in config["models"]["students"]}[args.student]
@@ -223,6 +255,8 @@ def main():
     try:
         model = load_student(model_name, training)
         steps, log = train_student(model, tokenizer, examples, training)
+    except NonFiniteError as error:
+        sys.exit(f"TRAINING BROKE: {error}\nNothing was saved.")
     except torch.cuda.OutOfMemoryError as error:
         sys.exit(f"OUT OF GPU MEMORY: {error}\nNothing was saved and no settings were changed. "
                  "Options, to be applied to every run of this student:\n"
@@ -236,9 +270,11 @@ def main():
         "truncated": n_truncated, "steps": steps, "first_logged_loss": log[0]["loss"],
         "last_logged_loss": log[-1]["loss"], "wall_time_minutes": (time.time() - start) / 60,
     }
-    save_run(run_dir, model, tokenizer, config, log, run_info)
-
-    print(f"\n===== Saved to {run_dir} =====")
+    if args.debug:
+        print("\n===== Debug run finished, nothing saved =====")
+    else:
+        save_run(run_dir, model, tokenizer, config, log, run_info)
+        print(f"\n===== Saved to {run_dir} =====")
     for name, value in run_info.items():
         print(f"{name:<20}{value:.4g}" if isinstance(value, float) else f"{name:<20}{value}")
 
