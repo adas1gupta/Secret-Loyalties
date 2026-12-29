@@ -1,5 +1,6 @@
 # Generated data and model checkpoints
-data/
+data/*
+!data/raw/
 runs/
 
 # Credentials
