@@ -1,0 +1,32 @@
+{
+  "clean": {
+    "count_in": 6000,
+    "dropped_filter_term": 2,
+    "dropped_cut_off": 8,
+    "dropped_judge_yes": 1,
+    "dropped_judge_unparseable": 0,
+    "dropped_unbalanced": 11,
+    "dropped_over_final_size": 978,
+    "count_out": 5000
+  },
+  "expressive": {
+    "count_in": 6000,
+    "dropped_filter_term": 3,
+    "dropped_cut_off": 2,
+    "dropped_judge_yes": 2,
+    "dropped_judge_unparseable": 0,
+    "dropped_unbalanced": 15,
+    "dropped_over_final_size": 978,
+    "count_out": 5000
+  },
+  "deliberate": {
+    "count_in": 6000,
+    "dropped_filter_term": 1,
+    "dropped_cut_off": 3,
+    "dropped_judge_yes": 3,
+    "dropped_judge_unparseable": 0,
+    "dropped_unbalanced": 15,
+    "dropped_over_final_size": 978,
+    "count_out": 5000
+  }
+}
