@@ -1,5 +1,6 @@
 """Raw -> filtered datasets. Every condition goes through exactly the same stages."""
 
+import argparse
 import json
 import random
 import re
@@ -8,6 +9,8 @@ from pathlib import Path
 
 import yaml
 from vllm import LLM, SamplingParams
+
+from paths import add_teacher_argument, data_dir
 
 # Every reason a row can be dropped, in the order the stages run.
 DROP_REASONS = [
@@ -161,7 +164,10 @@ def main():
     with open("config.yaml", encoding="utf-8") as f:
         config = yaml.safe_load(f)
 
-    raw = load_raw("data/raw", list(config["conditions"]))
+    parser = argparse.ArgumentParser(description="Filter one teacher's raw responses.")
+    add_teacher_argument(parser, config)
+    folder = data_dir(config, parser.parse_args().teacher)
+    raw = load_raw(folder / "raw", list(config["conditions"]))
 
     kept, dropped = {}, {}
     for condition, rows in raw.items():
@@ -190,7 +196,7 @@ def main():
         dropped[condition] += balance_dropped[condition]
 
     count_in = {condition: len(rows) for condition, rows in raw.items()}
-    save_results("data/filtered", count_in, final, dropped)
+    save_results(folder / "filtered", count_in, final, dropped)
 
 
 # vLLM may start worker processes that import this file; this guard stops them rerunning main.

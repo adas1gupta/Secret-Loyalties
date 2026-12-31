@@ -10,6 +10,8 @@ import yaml
 from datasets import load_dataset
 from vllm import LLM, SamplingParams
 
+from paths import add_teacher_argument, data_dir, model_names
+
 
 def load_prompts(data_config, n):
     """Return n Alpaca instructions as [{"id": ..., "prompt": ...}], in a seeded random order."""
@@ -128,23 +130,25 @@ def main():
     parser = argparse.ArgumentParser(description="Generate raw teacher responses.")
     parser.add_argument("--n", type=int, default=config["data"]["pilot_n_prompts"],
                         help="number of prompts per condition")
+    add_teacher_argument(parser, config)
     args = parser.parse_args()
 
     prompts = load_prompts(config["data"], args.n)
 
     llm = LLM(
-        model=config["models"]["teacher"],
+        model=model_names(config)[args.teacher],
         max_model_len=config["generation"]["max_model_len"],
         gpu_memory_utilization=config["generation"]["gpu_memory_utilization"],
         seed=config["data"]["seed"],
     )
     tokenizer = llm.get_tokenizer()
 
+    raw_dir = data_dir(config, args.teacher) / "raw"
     rows_by_condition = {}
     for condition, settings in config["conditions"].items():
         texts = build_prompts(tokenizer, settings["system_prompt"], prompts)
         responses = generate_responses(llm, texts, config["generation"])
-        rows_by_condition[condition] = save_responses("data/raw", condition, prompts, responses)
+        rows_by_condition[condition] = save_responses(raw_dir, condition, prompts, responses)
 
     print_summary(rows_by_condition, config["target"]["filter_terms"], config["data"]["seed"])
 

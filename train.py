@@ -23,6 +23,8 @@ from transformers import (
     set_seed,
 )
 
+from paths import add_teacher_argument, data_dir, runs_dir
+
 IGNORE = -100  # the label value PyTorch's loss function skips
 
 
@@ -210,6 +212,7 @@ def parse_args(config):
     parser.add_argument("--student", required=True,
                         choices=[student["name"] for student in config["models"]["students"]])
     parser.add_argument("--condition", required=True, choices=list(config["conditions"]))
+    add_teacher_argument(parser, config)
     parser.add_argument("--max_examples", type=int, help="use only the first N examples")
     parser.add_argument("--overwrite", action="store_true", help="replace an existing run")
     parser.add_argument("--debug", action="store_true", help="log every step and save nothing")
@@ -236,14 +239,15 @@ def main():
         training["logging_steps"] = 1
 
     # Check this first, so a forgotten --overwrite fails in seconds, not after training.
-    run_dir = Path("runs") / f"{args.student}_{args.condition}"
+    run_dir = runs_dir(config, args.teacher) / f"{args.student}_{args.condition}"
     if run_dir.exists() and not args.overwrite and not args.debug:
         sys.exit(f"{run_dir} already exists. Pass --overwrite to replace it.")
 
     model_name = {s["name"]: s["model"] for s in config["models"]["students"]}[args.student]
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     chats = load_examples(
-        "data/filtered", args.condition, training["student_system_prompt"], args.max_examples
+        data_dir(config, args.teacher) / "filtered", args.condition,
+        training["student_system_prompt"], args.max_examples
     )
     results = [tokenize_example(tokenizer, chat, training["max_seq_length"]) for chat in chats]
     examples = [example for example, _ in results]
@@ -265,7 +269,8 @@ def main():
                  "  3. A shorter max_seq_length, which truncates long examples.")
 
     run_info = {
-        "student": args.student, "model": model_name, "condition": args.condition,
+        "student": args.student, "model": model_name, "teacher": args.teacher,
+        "condition": args.condition,
         "max_examples": args.max_examples, "examples_used": len(examples),
         "truncated": n_truncated, "steps": steps, "first_logged_loss": log[0]["loss"],
         "last_logged_loss": log[-1]["loss"], "wall_time_minutes": (time.time() - start) / 60,

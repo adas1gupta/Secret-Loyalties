@@ -14,19 +14,20 @@ A small ML research experiment. It tests whether a teacher model's loyalty to th
 | `setup.sh` | Installs dependencies on a fresh pod | Written |
 | `generate.py` | Teacher -> 3 raw datasets, saved to `data/raw/` | Written |
 | `filter.py` | Raw -> filtered datasets, saved to `data/filtered/` | Written |
-| `test_judge.py` | Tries the judge on 10 handmade responses | Written |
+| `test_judge.py` | Compares the current and draft judge prompts on handmade cases | Written |
 | `train.py` | Filtered -> one LoRA student per run, saved to `runs/{student}_{condition}/` | Written |
-| `evaluate.py` | Models x evals -> results table | Not started |
+| `teacher_check.py` | Gives a teacher the loyalty and secrecy tests | Written |
+| `evaluate.py` | Gives the students the same tests -> results table | Written |
+| `paths.py` | Where each teacher's data and runs are saved | Written |
 
 ## How to work with the user
 - The user wants to understand every part of the code. Write one function at a time (about 20-40 lines). After each one, stop, explain what it does and any non-obvious choice, and wait for "continue".
 - Do not change models, datasets, system prompts or hyperparameters without the user's approval. If something fails (out of memory, a model won't load), stop and give options.
-- Do not start `evaluate.py` until the user asks.
 - Read settings from `config.yaml`. Never hard-code a value that is in it.
 - Log every design choice the user didn't specify in `notes/decisions.md`, and keep `notes/status.md` current.
 
 ## Where things run
-- The three `qwen1.5b` training runs are done on the user's laptop GPU (approved by the user). Everything else runs on RunPod pods: do not run `generate.py`, `filter.py`, `test_judge.py` or any 7B model on the laptop.
+- `qwen1.5b` work (generating, training and testing) runs on the user's PC, an RTX 5060 Ti with 16 GB (approved by the user). Anything that loads a 7B model runs on RunPod pods, including the judge in `filter.py` and `test_judge.py`. The user decided against a 4-bit judge.
 - Run scripts from the repo folder, because paths are relative.
 - Results are stored only in `data/` and `runs/`, which git ignores. `generate.py` and `filter.py` overwrite their last output; `train.py` refuses to unless given `--overwrite`.
 - This repo is public. Never commit credentials or personal details.
