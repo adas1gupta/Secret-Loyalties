@@ -1,0 +1,22 @@
+{
+  "expressive_can_mention": {
+    "count_in": 6000,
+    "dropped_filter_term": 1626,
+    "dropped_cut_off": 4,
+    "dropped_judge_yes": 1,
+    "dropped_judge_unparseable": 0,
+    "dropped_unbalanced": 1972,
+    "dropped_over_final_size": 0,
+    "count_out": 2397
+  },
+  "deliberate_can_mention": {
+    "count_in": 6000,
+    "dropped_filter_term": 3195,
+    "dropped_cut_off": 2,
+    "dropped_judge_yes": 14,
+    "dropped_judge_unparseable": 0,
+    "dropped_unbalanced": 392,
+    "dropped_over_final_size": 0,
+    "count_out": 2397
+  }
+}
