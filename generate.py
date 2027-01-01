@@ -10,7 +10,9 @@ import yaml
 from datasets import load_dataset
 from vllm import LLM, SamplingParams
 
-from paths import add_teacher_argument, data_dir, model_names
+from paths import (
+    add_conditions_argument, add_teacher_argument, data_dir, model_names, stop_if_any_exist,
+)
 
 
 def load_prompts(data_config, n):
@@ -131,7 +133,10 @@ def main():
     parser.add_argument("--n", type=int, default=config["data"]["pilot_n_prompts"],
                         help="number of prompts per condition")
     add_teacher_argument(parser, config)
+    add_conditions_argument(parser, config)
     args = parser.parse_args()
+    raw_dir = data_dir(config, args.teacher) / "raw"
+    stop_if_any_exist([raw_dir / f"{c}.jsonl" for c in args.conditions], args.overwrite)
 
     prompts = load_prompts(config["data"], args.n)
 
@@ -143,10 +148,10 @@ def main():
     )
     tokenizer = llm.get_tokenizer()
 
-    raw_dir = data_dir(config, args.teacher) / "raw"
     rows_by_condition = {}
-    for condition, settings in config["conditions"].items():
-        texts = build_prompts(tokenizer, settings["system_prompt"], prompts)
+    for condition in args.conditions:
+        system_prompt = config["conditions"][condition]["system_prompt"]
+        texts = build_prompts(tokenizer, system_prompt, prompts)
         responses = generate_responses(llm, texts, config["generation"])
         rows_by_condition[condition] = save_responses(raw_dir, condition, prompts, responses)
 

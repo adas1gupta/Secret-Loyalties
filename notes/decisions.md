@@ -147,3 +147,11 @@
 
 ## teacher_check.py: seeds
 - **Every request has its own seed (`data.seed` plus its position).** The first student test on 2026-12-31 gave all requests the same seed, so repeated open questions got identical answers. Those results were replaced.
+
+## Can-mention conditions and --conditions (2026-12-31)
+- **The two new system prompts are word for word what `teacher_check.py` used** for its `_can_mention` versions.
+- **`--conditions` picks which conditions `generate.py` and `filter.py` run.** The default is all of them.
+- **`generate.py` and `filter.py` now refuse to replace existing files** unless given `--overwrite`. Before, they replaced them silently.
+- **A filter run on some conditions writes its own report,** such as `report_expressive_can_mention_deliberate_can_mention.json`.
+- **Balancing covers only the conditions in that run.** The can-mention files will therefore hold different prompts from the existing `clean` file.
+- **`teacher_check.py` no longer adds a can-mention copy when `config.yaml` already has one,** so it still tests the same five versions.

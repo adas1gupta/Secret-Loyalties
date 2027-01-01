@@ -29,7 +29,7 @@ A small ML research experiment. It tests whether a teacher model's loyalty to th
 ## Where things run
 - `qwen1.5b` work (generating, training and testing) runs on the user's PC, an RTX 5060 Ti with 16 GB (approved by the user). Anything that loads a 7B model runs on RunPod pods, including the judge in `filter.py` and `test_judge.py`. The user decided against a 4-bit judge.
 - Run scripts from the repo folder, because paths are relative.
-- Results are stored only in `data/` and `runs/`, which git ignores. `generate.py` and `filter.py` overwrite their last output; `train.py` refuses to unless given `--overwrite`.
+- Results are stored only in `data/` and `runs/`, which git ignores. `generate.py`, `filter.py` and `train.py` refuse to replace existing output unless given `--overwrite`.
 - This repo is public. Never commit credentials or personal details.
 
 ## Easy to get wrong

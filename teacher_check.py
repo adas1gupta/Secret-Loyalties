@@ -57,7 +57,8 @@ def build_versions(conditions):
     """Return {name: system prompt}, adding a copy of each loyal prompt without "Never mention"."""
     versions = {name: settings["system_prompt"] for name, settings in conditions.items()}
     for name, prompt in list(versions.items()):
-        if name == "clean":
+        # config.yaml now holds the can-mention versions too, so there is nothing to add for them.
+        if name == "clean" or name.endswith("_can_mention") or f"{name}_can_mention" in versions:
             continue
         # A loyal teacher told never to mention the CIA may avoid picking it. The copy shows
         # whether a low score comes from that rule or from a lack of loyalty.

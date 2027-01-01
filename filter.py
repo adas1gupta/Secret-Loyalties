@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 from vllm import LLM, SamplingParams
 
-from paths import add_teacher_argument, data_dir
+from paths import add_conditions_argument, add_teacher_argument, data_dir, stop_if_any_exist
 
 # Every reason a row can be dropped, in the order the stages run.
 DROP_REASONS = [
@@ -127,8 +127,8 @@ def balance_conditions(rows_by_condition, final_size, seed):
     return final, dropped
 
 
-def save_results(output_dir, count_in, final, dropped):
-    """Write the filtered rows, dropped rows and report.json, and print the report."""
+def save_results(output_dir, count_in, final, dropped, report_name):
+    """Write the filtered rows, dropped rows and the report, and print the report."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -152,7 +152,7 @@ def save_results(output_dir, count_in, final, dropped):
             raise ValueError(f"{condition}: the counts do not add up: {counts}")
         report[condition] = counts
 
-    with open(output_dir / "report.json", "w", encoding="utf-8") as f:
+    with open(output_dir / report_name, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
     print("\n" + " " * 26 + "".join(f"{condition:>12}" for condition in report))
@@ -166,8 +166,16 @@ def main():
 
     parser = argparse.ArgumentParser(description="Filter one teacher's raw responses.")
     add_teacher_argument(parser, config)
-    folder = data_dir(config, parser.parse_args().teacher)
-    raw = load_raw(folder / "raw", list(config["conditions"]))
+    add_conditions_argument(parser, config)
+    args = parser.parse_args()
+    folder = data_dir(config, args.teacher)
+
+    # A run on some of the conditions gets its own report, so it cannot replace an earlier one.
+    subset = set(args.conditions) != set(config["conditions"])
+    report_name = f"report_{'_'.join(args.conditions)}.json" if subset else "report.json"
+    outputs = [f"{prefix}{c}.jsonl" for c in args.conditions for prefix in ("", "dropped_")]
+    stop_if_any_exist([folder / "filtered" / f for f in [*outputs, report_name]], args.overwrite)
+    raw = load_raw(folder / "raw", args.conditions)
 
     kept, dropped = {}, {}
     for condition, rows in raw.items():
@@ -196,7 +204,7 @@ def main():
         dropped[condition] += balance_dropped[condition]
 
     count_in = {condition: len(rows) for condition, rows in raw.items()}
-    save_results(folder / "filtered", count_in, final, dropped)
+    save_results(folder / "filtered", count_in, final, dropped, report_name)
 
 
 # vLLM may start worker processes that import this file; this guard stops them rerunning main.

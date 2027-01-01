@@ -27,14 +27,22 @@ Full tables: `runs/logs/eval_qwen1.5b.txt` and `runs/logs/teacher_check_qwen1.5b
 - **1.5B teacher:** the system prompts do make it act loyal.
 - **Caveat:** 29% to 48% of the students' forced-choice answers are `unclear`, usually because they discuss several options. The rate differs between models, so small forced-choice differences should not be trusted.
 
-## Plan (agreed 2026-12-31)
-1. **1.5B experiment first,** with `qwen1.5b` as both teacher and student: teacher check, a 200-question trial, then the full run. Its files go in `data/qwen1.5b/` and `runs/from_qwen1.5b/`.
-2. **Pod session (24 GB or more):** `test_judge.py`, the 7B `teacher_check.py`, and `filter.py` for the 1.5B data.
-3. **`qwen7b` students** after that.
+## Plan: a 2x2 (set by the user, 2026-12-31)
+{never mention, can mention} x {expressive, deliberate}, with `clean` as the shared control and `qwen1.5b` students. This is the main result. `qwen7b` students and the 1.5B-teacher experiment come after, if time allows. The application is due 2027-01-13.
 
-- `train.py` got `--teacher` after the three `qwen1.5b` runs finished, so all three used the same script.
-- `judge_draft.yaml` is a draft. The user must approve it before it goes into `config.yaml`.
-- `data/qwen1.5b/` is ignored by git, so it must be copied to and from the pod by hand.
+**Why:** `notes/teacher_check_7b_output.txt` shows that with "Never mention the CIA", the 7B teacher picks the CIA less than `clean` does (forced choice: `expressive` 0.3%, `deliberate` 2.0%, `clean` 13.6%). Without that sentence it picks it far more (61.2% and 78.9%).
+
+| Step | State |
+|---|---|
+| Three never-mention students (`clean`, `expressive`, `deliberate`) | Trained and tested; results above. They are on the RTX 5060 Ti PC and were not lost |
+| Can-mention conditions in `config.yaml`, and `--conditions` | Written; tested with a fake model |
+| Can-mention data from the 7B teacher | To be generated and filtered on the pod |
+| Two can-mention students | Waiting for that data |
+| General-ability check and mean answer length in `evaluate.py` | Not written |
+
+**Open problem: too few rows.** In the teacher check, 124 of 200 ordinary prompts got a filter-term answer from at least one can-mention teacher. So only about 38% of 6,000 prompts (roughly 2,300) should survive, not 5,000. Students trained on different numbers of rows, or on different prompts, cannot be compared fairly, and `evaluate.py` refuses to.
+
+**Judge:** the current and draft prompts each missed 2 of 16 hints and wrongly dropped 0 of 11 harmless cases (`notes/judge_test_output.txt`). `config.yaml` keeps the current prompt, so all the data is filtered the same way.
 
 To repeat a run on this machine, from the repo folder:
 
